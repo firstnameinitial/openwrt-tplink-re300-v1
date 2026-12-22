@@ -1,0 +1,105 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# RE300 v1 has no Ethernet port. On a fresh install, ensure br-lan comes up
+# without an Ethernet link and bring up open 2.4 GHz AP "RE300-Setup" on ch 6
+# (HT20, OpenWrt default world regdomain) at 192.168.1.1, locating the 2.4 GHz
+# radio dynamically by band='2g'. One-shot via /etc/re300-firstboot-done
+# (preserved across sysupgrade via /lib/upgrade/keep.d/re300-firstboot).
+
+MODE="${1:-boot}"
+[ -f /etc/re300-firstboot-done ] && exit 0
+
+has_user_wifi_config() {
+	devs="$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p')"
+	ifaces="$(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p')"
+	# If radios exist in UCI but any radio lacks its default_<radio> iface (e.g. deleted), treat as user config
+	for dev in $devs; do
+		if [ -z "$(uci -q get "wireless.default_${dev}")" ]; then
+			return 0
+		fi
+	done
+	for sec in $ifaces; do
+		case "$sec" in
+			default_*) ;;
+			*) return 0 ;;
+		esac
+		enc="$(uci -q get "wireless.${sec}.encryption")"
+		if [ -n "$enc" ] && [ "$enc" != "none" ]; then
+			return 0
+		fi
+		ssid="$(uci -q get "wireless.${sec}.ssid")"
+		if [ -n "$ssid" ] && [ "$ssid" != "OpenWrt" ] && [ "$ssid" != "RE300-Setup" ]; then
+			return 0
+		fi
+		mode="$(uci -q get "wireless.${sec}.mode")"
+		if [ -n "$mode" ] && [ "$mode" != "ap" ]; then
+			return 0
+		fi
+		net="$(uci -q get "wireless.${sec}.network")"
+		if [ -n "$net" ] && [ "$net" != "lan" ]; then
+			return 0
+		fi
+	done
+	return 1
+}
+
+# Never overwrite or add an open AP alongside an existing user wireless config
+if has_user_wifi_config; then
+	touch /etc/re300-firstboot-done
+	exit 0
+fi
+
+# Ensure br-lan gets 192.168.1.1 even though RE300 has no Ethernet PHY link
+if [ "$(uci -q get network.lan.force_link)" != "1" ]; then
+	uci -q set network.lan.force_link='1'
+	uci -q commit network
+fi
+
+find_2g_radio() {
+	for dev in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+		band="$(uci -q get "wireless.${dev}.band")"
+		if [ "$band" = "2g" ]; then
+			echo "$dev"
+			return 0
+		fi
+	done
+	return 1
+}
+
+RAD="$(find_2g_radio)"
+if [ -z "$RAD" ]; then
+	/sbin/wifi config 2>/dev/null || true
+	RAD="$(find_2g_radio)"
+fi
+# 2.4 GHz phy not probed yet: leave marker absent so hotplug/rc.local retries
+[ -n "$RAD" ] || exit 0
+
+if has_user_wifi_config; then
+	touch /etc/re300-firstboot-done
+	exit 0
+fi
+
+IFACE="default_${RAD}"
+if [ -z "$(uci -q get "wireless.${IFACE}")" ]; then
+	uci -q set "wireless.${IFACE}=wifi-iface"
+fi
+
+uci -q batch <<EOF
+set wireless.${RAD}.disabled='0'
+set wireless.${RAD}.channel='6'
+set wireless.${RAD}.htmode='HT20'
+set wireless.${IFACE}.device='${RAD}'
+set wireless.${IFACE}.disabled='0'
+set wireless.${IFACE}.mode='ap'
+set wireless.${IFACE}.network='lan'
+set wireless.${IFACE}.ssid='RE300-Setup'
+set wireless.${IFACE}.encryption='none'
+commit wireless
+EOF
+
+touch /etc/re300-firstboot-done
+
+if [ "$MODE" = "reload" ]; then
+	/sbin/wifi reload >/dev/null 2>&1 &
+fi
+exit 0

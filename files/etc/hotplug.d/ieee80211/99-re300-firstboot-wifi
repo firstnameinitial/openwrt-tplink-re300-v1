@@ -1,0 +1,5 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+[ "$ACTION" = "add" ] || exit 0
+/usr/sbin/re300-firstboot-setup reload
+exit 0

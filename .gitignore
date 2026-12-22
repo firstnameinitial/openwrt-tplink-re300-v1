@@ -1,0 +1,8 @@
+.DS_Store
+bin/
+backups/
+*.bin
+*.xml
+*.img
+__pycache__/
+*.pyc

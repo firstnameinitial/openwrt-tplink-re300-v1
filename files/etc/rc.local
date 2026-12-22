@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Fallback trigger for Ethernet-less RE300 v1 first boot
+[ -f /etc/re300-firstboot-done ] || /usr/sbin/re300-firstboot-setup reload
+exit 0

@@ -1,0 +1,204 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: firstnameinitial <firstnameinitial@users.noreply.github.com>
+Date: Tue, 22 Dec 2026 00:00:00 +0000
+Subject: [PATCH] ramips: add support for TP-Link RE300 v1
+
+Add support for the TP-Link RE300 v1 AC1200 Mesh Wi-Fi Range Extender.
+
+Hardware:
+- SoC: MediaTek MT7628AN (2.4 GHz 2T2R)
+- 5 GHz Wi-Fi: MediaTek MT7612E (PCIe 14c3:7662, 2T2R VHT80)
+- Flash: 8 MiB SPI NOR (EN25QH64A, JEDEC 1c 70 17)
+- RAM: 128 MiB DDR2 (121784K/131072K available, verified on UK/1.0 hardware)
+- Ethernet: none
+- LEDs (all active-low, verified against stock gpiod and live OpenWrt):
+  blue:power (GPIO 40), blue:wlan2g (GPIO 43), blue:wlan5g (GPIO 39),
+  red:rssi (GPIO 41), blue:rssi (GPIO 42)
+- Buttons (active-low): Reset (GPIO 37), WPS (GPIO 38)
+- Serial: TX/RX/GND pads on back of PCB, 57600 8N1 (3.3 V)
+
+Stock flash layout is identical to TP-Link RE305 v3 (tplink-safeloader).
+Four of the five LED GPIOs (power, wlan2g, wlan5g and red:rssi) are
+permuted relative to mt7628an_tplink_re305.dtsi and overridden here.
+
+Stock MT7628 U-Boot do_bootm (0xbc00b398) reads os-image+0x84
+(kernel_len, written big-endian by mktplinkfw -e) as little-endian
+without ntohl(), so an LZMA kernel of length 0x00 B1 B2 00 with B2 < B1
+yields a byte-swapped length smaller than the kernel and causes
+LzmaDecode to truncate and bootloop (LZMA ERROR 1).
+re300-ensure-uboot-le-klen appends 1 zero byte when (size % 256) == 0 so
+U-Boot always sees >= 16 MiB while LzmaDecode stops cleanly at LZMA EOF.
+
+Tested live on two TP-Link RE300 v1 (UK/1.0, stock 1.0.8 Build 20211126,
+U-Boot 1.1.3 Nov 26 2021) units running OpenWrt 25.12-SNAPSHOT
+(Linux 6.12.122).
+
+Signed-off-by: firstnameinitial <firstnameinitial@users.noreply.github.com>
+---
+ .../ramips/dts/mt7628an_tplink_re300-v1.dts   | 111 ++++++++++++++++++
+ target/linux/ramips/image/mt76x8.mk           |  19 +++
+ .../mt76x8/base-files/etc/board.d/02_network  |   1 +
+ 3 files changed, 131 insertions(+)
+ create mode 100644 target/linux/ramips/dts/mt7628an_tplink_re300-v1.dts
+
+diff --git a/target/linux/ramips/dts/mt7628an_tplink_re300-v1.dts b/target/linux/ramips/dts/mt7628an_tplink_re300-v1.dts
+new file mode 100644
+index 0000000000..1111111111
+--- /dev/null
++++ b/target/linux/ramips/dts/mt7628an_tplink_re300-v1.dts
+@@ -0,0 +1,111 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
++
++#include "mt7628an_tplink_re305.dtsi"
++
++/ {
++	compatible = "tplink,re300-v1", "mediatek,mt7628an-soc";
++	model = "TP-Link RE300 v1";
++
++	aliases {
++		label-mac-device = &wmac;
++	};
++
++	leds {
++		power {
++			gpios = <&gpio 40 GPIO_ACTIVE_LOW>;
++		};
++
++		wlan2g {
++			gpios = <&gpio 43 GPIO_ACTIVE_LOW>;
++		};
++
++		wlan5g {
++			gpios = <&gpio 39 GPIO_ACTIVE_LOW>;
++		};
++
++		rssi1 {
++			gpios = <&gpio 41 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&spi0 {
++	status = "okay";
++
++	flash@0 {
++		compatible = "jedec,spi-nor";
++		reg = <0>;
++		spi-max-frequency = <10000000>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "u-boot";
++				reg = <0x0 0x20000>;
++				read-only;
++			};
++
++			partition@20000 {
++				compatible = "tplink,firmware";
++				label = "firmware";
++				reg = <0x20000 0x7a0000>;
++			};
++
++			partition@7c0000 {
++				label = "config";
++				reg = <0x7c0000 0x30000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					macaddr_config_2008: macaddr@2008 {
++						compatible = "mac-base";
++						reg = <0x2008 0x6>;
++						#nvmem-cell-cells = <1>;
++					};
++				};
++			};
++
++			partition@7f0000 {
++				label = "radio";
++				reg = <0x7f0000 0x10000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					eeprom_radio_0: eeprom@0 {
++						reg = <0x0 0x400>;
++					};
++
++					eeprom_radio_8000: eeprom@8000 {
++						reg = <0x8000 0x200>;
++					};
++				};
++			};
++		};
++	};
++};
++
++&wlan5g {
++	nvmem-cells = <&eeprom_radio_8000>, <&macaddr_config_2008 (-2)>;
++	nvmem-cell-names = "eeprom", "mac-address";
++};
++
++&wmac {
++	nvmem-cells = <&eeprom_radio_0>, <&macaddr_config_2008 (-1)>;
++	nvmem-cell-names = "eeprom", "mac-address";
++};
++
++&ethernet {
++	nvmem-cells = <&macaddr_config_2008 0>;
++	nvmem-cell-names = "mac-address";
++};
+diff --git a/target/linux/ramips/image/mt76x8.mk b/target/linux/ramips/image/mt76x8.mk
+index a079a21..da6acd0 100644
+--- a/target/linux/ramips/image/mt76x8.mk
++++ b/target/linux/ramips/image/mt76x8.mk
+@@ -990,6 +990,25 @@ define Device/tplink_re305-v1
+ endef
+ TARGET_DEVICES += tplink_re305-v1
+ 
++define Build/re300-ensure-uboot-le-klen
++	sz=$$(stat -c%s "$@"); \
++	if [ "$$((sz % 256))" -eq 0 ]; then \
++		printf '\0' >> "$@"; \
++	fi
++endef
++
++define Device/tplink_re300-v1
++  $(Device/tplink-safeloader)
++  IMAGE_SIZE := 7808k
++  DEVICE_MODEL := RE300
++  DEVICE_VARIANT := v1
++  DEVICE_PACKAGES := kmod-mt76x2
++  TPLINK_BOARD_ID := RE300-V1
++  KERNEL := $(KERNEL_DTB) | re300-ensure-uboot-le-klen | tplink-v1-header -e -O
++  KERNEL_INITRAMFS := $(KERNEL_DTB) | re300-ensure-uboot-le-klen | tplink-v1-header -e -O
++endef
++TARGET_DEVICES += tplink_re300-v1
++
+ define Device/tplink_re305-v3
+   $(Device/tplink-safeloader)
+   IMAGE_SIZE := 7808k
+diff --git a/target/linux/ramips/mt76x8/base-files/etc/board.d/02_network b/target/linux/ramips/mt76x8/base-files/etc/board.d/02_network
+index c25eb3d..1474b51 100644
+--- a/target/linux/ramips/mt76x8/base-files/etc/board.d/02_network
++++ b/target/linux/ramips/mt76x8/base-files/etc/board.d/02_network
+@@ -30,6 +30,7 @@ ramips_setup_interfaces()
+ 	tplink,re200-v4|\
+ 	tplink,re205-v3|\
+ 	tplink,re220-v2|\
++	tplink,re300-v1|\
+ 	tplink,re305-v1|\
+ 	tplink,re305-v3|\
+ 	tplink,re365-v1|\
+-- 
+2.39.5
