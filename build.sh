@@ -10,6 +10,10 @@ DOCKER_VOLUME="${DOCKER_VOLUME:-openwrt-re300-build}"
 OUT_DIR="${OUT_DIR:-$REPO_DIR/bin}"
 JOBS="${JOBS:-}"
 FIRSTBOOT_WIFI=1
+VANTAGE=1
+VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
+# luci-theme-vantage v1.3.4
+VANTAGE_COMMIT="${VANTAGE_COMMIT:-b0f14f6703bf27a628d6a3f0dca8dffd6a9abab6}"
 REBUILD_IMAGE=0
 
 usage() {
@@ -21,6 +25,7 @@ Output images are written to ./bin (or --out-dir).
 
 Options:
   --no-firstboot-wifi   Omit the files/ RE300-Setup first-boot AP overlay
+  --no-vantage          Omit the Vantage LuCI theme, dashboard and access-point add-on
   --branch <branch>     OpenWrt git branch (default: openwrt-25.12)
   --jobs <n>            Parallel make jobs inside container (default: nproc)
   --out-dir <dir>       Host directory for output images (default: ./bin)
@@ -34,6 +39,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-firstboot-wifi) FIRSTBOOT_WIFI=0; shift ;;
+    --no-vantage) VANTAGE=0; shift ;;
     --branch) OPENWRT_BRANCH="${2:?--branch requires a value}"; shift 2 ;;
     --branch=*) OPENWRT_BRANCH="${1#*=}"; shift ;;
     --jobs) JOBS="${2:?--jobs requires a value}"; shift 2 ;;
@@ -76,7 +82,7 @@ if ! docker volume inspect "$DOCKER_VOLUME" >/dev/null 2>&1; then
   docker volume create "$DOCKER_VOLUME" >/dev/null
 fi
 
-echo "=== Building OpenWrt ($OPENWRT_BRANCH) for TP-Link RE300 v1 (firstboot-wifi=$FIRSTBOOT_WIFI) ==="
+echo "=== Building OpenWrt ($OPENWRT_BRANCH) for TP-Link RE300 v1 (firstboot-wifi=$FIRSTBOOT_WIFI vantage=$VANTAGE) ==="
 
 docker run --rm \
   -v "${DOCKER_VOLUME}:/build" \
@@ -84,6 +90,9 @@ docker run --rm \
   -v "${OUT_DIR}:/out" \
   -e "OPENWRT_BRANCH=${OPENWRT_BRANCH}" \
   -e "FIRSTBOOT_WIFI=${FIRSTBOOT_WIFI}" \
+  -e "VANTAGE=${VANTAGE}" \
+  -e "VANTAGE_REPO=${VANTAGE_REPO}" \
+  -e "VANTAGE_COMMIT=${VANTAGE_COMMIT}" \
   -e "JOBS=${JOBS}" \
   -e "HOST_UID=$(id -u)" \
   -e "HOST_GID=$(id -g)" \
@@ -127,6 +136,12 @@ if [ "$FIRSTBOOT_WIFI" = "1" ]; then
   chmod 644 files/lib/upgrade/keep.d/re300-firstboot
 fi
 
+# Feeds: OpenWrt defaults, plus the Vantage LuCI feed pinned to a commit
+cp feeds.conf.default feeds.conf
+if [ "$VANTAGE" = "1" ]; then
+  echo "src-git vantage ${VANTAGE_REPO}^${VANTAGE_COMMIT}" >> feeds.conf
+fi
+
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
@@ -138,13 +153,28 @@ CONFIG_TARGET_ramips_mt76x8_DEVICE_tplink_re300-v1=y
 CONFIG_PACKAGE_luci-light=y
 # CONFIG_PACKAGE_ppp is not set
 # CONFIG_PACKAGE_ppp-mod-pppoe is not set
+# ramips/mt76x8 is a small_flash target, which drops Ed25519 from dropbear by
+# default (RSA only). Vantage access-point pairing and modern clients need it.
+CONFIG_DROPBEAR_ED25519=y
 EOC
+if [ "$VANTAGE" = "1" ]; then
+  cat >> .config <<EOC
+CONFIG_PACKAGE_luci-theme-vantage=y
+CONFIG_PACKAGE_luci-app-vantage=y
+CONFIG_PACKAGE_luci-app-vantage-aps=y
+EOC
+fi
 
 make defconfig
 
 # Confirm target device and 5 GHz driver are enabled
 grep -qx "CONFIG_TARGET_ramips_mt76x8_DEVICE_tplink_re300-v1=y" .config
 grep -qx "CONFIG_PACKAGE_kmod-mt76x2=y" .config
+grep -qx "CONFIG_DROPBEAR_ED25519=y" .config
+if [ "$VANTAGE" = "1" ]; then
+  grep -qx "CONFIG_PACKAGE_luci-app-vantage-aps=y" .config
+  grep -qx "CONFIG_PACKAGE_luci-theme-vantage=y" .config
+fi
 
 NJOBS="${JOBS:-$(nproc)}"
 make download -j"$NJOBS"

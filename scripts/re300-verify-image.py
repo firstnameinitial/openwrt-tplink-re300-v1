@@ -97,7 +97,7 @@ def check_tplink_v1_kernel(label: str, blob: bytes) -> tuple[int, int]:
     return klen_be, rofs_be
 
 
-def check_factory(factory_path: str, check_firstboot_wifi: bool) -> None:
+def check_factory(factory_path: str, check_firstboot_wifi: bool, check_vantage: bool = True) -> None:
     require(shutil.which("unsquashfs") is not None, "unsquashfs not found in PATH (install squashfs-tools)")
 
     with open(factory_path, "rb") as f:
@@ -256,6 +256,17 @@ def check_factory(factory_path: str, check_firstboot_wifi: bool) -> None:
         with open(os.path.join(root, "etc/board.d/02_network"), encoding="utf-8") as f:
             net_txt = f.read()
         require("tplink,re300-v1" in net_txt, "etc/board.d/02_network missing tplink,re300-v1")
+        # dropbear must be built with Ed25519 (small_flash targets drop it by default)
+        with open(os.path.join(root, "usr/sbin/dropbear"), "rb") as f:
+            require(b"ssh-ed25519" in f.read(), "dropbear built without Ed25519 (CONFIG_DROPBEAR_ED25519)")
+        if check_vantage:
+            for rel in (
+                "usr/share/rpcd/ucode/luci.vantage-pair",
+                "usr/libexec/vantage/report",
+                "etc/init.d/vantage-collector",
+                "www/luci-static/resources/view/vantage/aps.js",
+            ):
+                require(os.path.exists(os.path.join(root, rel)), f"squashfs missing /{rel} (Vantage)")
 
     print(
         f"[PASS] factory.bin            len={len(data):,} B md5={md5_hdr.hex()[:12]} "
@@ -272,6 +283,11 @@ def main() -> None:
         help="Skip checks for the optional files/ RE300-Setup first-boot AP overlay",
     )
     parser.add_argument(
+        "--no-vantage",
+        action="store_true",
+        help="Skip checks for the Vantage LuCI theme, dashboard and access-point add-on",
+    )
+    parser.add_argument(
         "bindir",
         nargs="?",
         default=default_bin,
@@ -283,7 +299,7 @@ def main() -> None:
     sysup = os.path.join(args.bindir, "openwrt-ramips-mt76x8-tplink_re300-v1-squashfs-sysupgrade.bin")
     initrd = os.path.join(args.bindir, "openwrt-ramips-mt76x8-tplink_re300-v1-initramfs-kernel.bin")
 
-    check_factory(factory, check_firstboot_wifi=not args.no_firstboot_wifi)
+    check_factory(factory, check_firstboot_wifi=not args.no_firstboot_wifi, check_vantage=not args.no_vantage)
 
     with open(sysup, "rb") as f:
         su_data = f.read()
