@@ -104,6 +104,26 @@ Pass `--no-firstboot-wifi` to both `./build.sh` and
 image without the setup AP (for UART console bringup or upstream parity
 testing).
 
+### Dropbear Ed25519 and Vantage LuCI
+
+`ramips/mt76x8` is a `small_flash` target, so OpenWrt builds `dropbear`
+RSA-only by default. `./build.sh` sets `CONFIG_DROPBEAR_ED25519=y`, so
+Ed25519 client keys and host keys work.
+
+`./build.sh` also bundles the [Vantage](https://github.com/anothaDev/luci-theme-vantage)
+LuCI theme, dashboard and access-point add-on (`luci-theme-vantage`,
+`luci-app-vantage`, `luci-app-vantage-aps`) from the Vantage feed, pinned to
+v1.3.4 (`b0f14f6`; override with `VANTAGE_COMMIT`). With the add-on also on
+the main router, an RE300 used as an access point can be paired under
+**Network -> Access points** so the router dashboard lists it and its
+clients. Pairing uses Ed25519 on both sides, which is why the `dropbear`
+change matters. Vantage costs about 0.3 MiB of the JFFS2 `/overlay`
+(about 1.7 MiB free on a configured unit instead of about 2.0 MiB).
+
+Pass `--no-vantage` to both `./build.sh` and `./scripts/re300-verify-image.py`
+to leave Vantage out. `re300-verify-image.py` always checks that `dropbear`
+has Ed25519.
+
 ## Backup stock flash and install
 
 Back up the unit's full stock flash before flashing OpenWrt. Calibration data
