@@ -124,6 +124,24 @@ Pass `--no-vantage` to both `./build.sh` and `./scripts/re300-verify-image.py`
 to leave Vantage out. `re300-verify-image.py` always checks that `dropbear`
 has Ed25519.
 
+### Backported Wi-Fi driver fixes (`patches/mt76/`)
+
+OpenWrt 25.12 ships `mt76` from 2026-03-19. `./build.sh` adds 28 later upstream
+commits for the two radios in this unit (`mt7603` at 2.4 GHz, `mt76x02` /
+`mt76x2` at 5 GHz) and the shared code they need, unchanged apart from being
+rebased. The ones most relevant to a repeater:
+
+- `mt7603: add dead broadcast recovery`: resets the chip when it stops sending
+  beacons and broadcast frames.
+- `mt76x02: serialise wcid drop mask updates` and `clear the wcid drop mask for
+  all powersave responses`: stop the 5 GHz radio discarding traffic for a
+  client that uses power saving.
+- `mt76x02: restart mac_work after a channel change`: keeps the 5 GHz
+  housekeeping running.
+
+The build stops if the branch moves to another `mt76` revision. Pass
+`--no-mt76-fixes` to build with the stock driver.
+
 ## Backup stock flash and install
 
 Back up the unit's full stock flash before flashing OpenWrt. Calibration data

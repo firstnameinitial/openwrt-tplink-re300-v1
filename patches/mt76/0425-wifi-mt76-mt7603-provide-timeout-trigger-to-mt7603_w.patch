@@ -1,0 +1,80 @@
+From 7c01e3a43b0da99e4dcdc132997d3bb85b8b2324 Mon Sep 17 00:00:00 2001
+From: David Bauer <mail@david-bauer.net>
+Date: Fri, 27 Nov 2026 19:58:14 +0100
+Subject: [PATCH 425/428] wifi: mt76: mt7603: provide timeout trigger to
+ mt7603_watchdog_check
+
+Supply the timeout trigger threshold value to mt7603_watchdog_check.
+
+This is required in order to define individual threshold values for
+reset types.
+
+Signed-off-by: David Bauer <mail@david-bauer.net>
+Link: https://patch.msgid.link/20261127185819.1340117-1-mail@david-bauer.net
+Signed-off-by: Felix Fietkau <nbd@nbd.name>
+(cherry picked from commit a351c3b95d58194c91464cf11f830872b5695ae5)
+---
+ mt7603/mac.c | 11 +++++++++--
+ 1 file changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/mt7603/mac.c b/mt7603/mac.c
+index 196c39f..33fb6a4 100644
+--- a/mt7603/mac.c
++++ b/mt7603/mac.c
+@@ -1610,6 +1610,7 @@ out:
+ static bool
+ mt7603_watchdog_check(struct mt7603_dev *dev, u8 *counter,
+ 		      enum mt7603_reset_cause cause,
++		      u8 counter_timeout,
+ 		      bool (*check)(struct mt7603_dev *dev))
+ {
+ 	if (dev->reset_test == cause + 1) {
+@@ -1618,7 +1619,7 @@ mt7603_watchdog_check(struct mt7603_dev *dev, u8 *counter,
+ 	}
+ 
+ 	if (check) {
+-		if (!check(dev) && *counter < MT7603_WATCHDOG_TIMEOUT) {
++		if (!check(dev) && *counter < counter_timeout) {
+ 			*counter = 0;
+ 			return false;
+ 		}
+@@ -1626,7 +1627,7 @@ mt7603_watchdog_check(struct mt7603_dev *dev, u8 *counter,
+ 		(*counter)++;
+ 	}
+ 
+-	if (*counter < MT7603_WATCHDOG_TIMEOUT)
++	if (*counter < counter_timeout)
+ 		return false;
+ trigger:
+ 	dev->cur_reset_cause = cause;
+@@ -1905,21 +1906,27 @@ void mt7603_mac_work(struct work_struct *work)
+ 
+ 	if (mt7603_watchdog_check(dev, &dev->rx_pse_check,
+ 				  RESET_CAUSE_RX_PSE_BUSY,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  mt7603_rx_pse_busy) ||
+ 	    mt7603_watchdog_check(dev, &dev->beacon_check,
+ 				  RESET_CAUSE_BEACON_STUCK,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  NULL) ||
+ 	    mt7603_watchdog_check(dev, &dev->tx_hang_check,
+ 				  RESET_CAUSE_TX_HANG,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  mt7603_tx_hang) ||
+ 	    mt7603_watchdog_check(dev, &dev->tx_dma_check,
+ 				  RESET_CAUSE_TX_BUSY,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  mt7603_tx_dma_busy) ||
+ 	    mt7603_watchdog_check(dev, &dev->rx_dma_check,
+ 				  RESET_CAUSE_RX_BUSY,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  mt7603_rx_dma_busy) ||
+ 	    mt7603_watchdog_check(dev, &dev->mcu_hang,
+ 				  RESET_CAUSE_MCU_HANG,
++				  MT7603_WATCHDOG_TIMEOUT,
+ 				  NULL) ||
+ 	    dev->failed_pse_reset_attempts) {
+ 		dev->beacon_check = 0;
+-- 
+2.39.5
+

@@ -16,6 +16,10 @@ Upstream patches follow the licence of their target trees:
   licensed under `BSD-2-Clause` (`LICENSES/BSD-2-Clause`) to match OpenWrt
   `firmware-utils` (`src/tplink-safeloader.c`,
   `Copyright (c) 2014, Matthias Schiffer <mschiffer@universe-factory.net>`).
+- `patches/mt76/*.patch` are upstream commits from
+  [openwrt/mt76](https://github.com/openwrt/mt76), with their original authors
+  and sign-offs, under the licence stated in each source file they change
+  (mostly `BSD-3-Clause-Clear`).
 
 OpenWrt, Linux 6.12 LTS, `firmware-utils`, `mt76` wireless firmware and
 userland packages are fetched from upstream during the image build and retain

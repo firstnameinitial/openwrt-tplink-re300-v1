@@ -14,6 +14,7 @@ VANTAGE=1
 VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
 # luci-theme-vantage v1.3.4
 VANTAGE_COMMIT="${VANTAGE_COMMIT:-b0f14f6703bf27a628d6a3f0dca8dffd6a9abab6}"
+MT76_FIXES=1
 REBUILD_IMAGE=0
 
 usage() {
@@ -26,6 +27,7 @@ Output images are written to ./bin (or --out-dir).
 Options:
   --no-firstboot-wifi   Omit the files/ RE300-Setup first-boot AP overlay
   --no-vantage          Omit the Vantage LuCI theme, dashboard and access-point add-on
+  --no-mt76-fixes       Omit the backported mt7603/mt76x02 Wi-Fi driver fixes
   --branch <branch>     OpenWrt git branch (default: openwrt-25.12)
   --jobs <n>            Parallel make jobs inside container (default: nproc)
   --out-dir <dir>       Host directory for output images (default: ./bin)
@@ -40,6 +42,7 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --no-firstboot-wifi) FIRSTBOOT_WIFI=0; shift ;;
     --no-vantage) VANTAGE=0; shift ;;
+    --no-mt76-fixes) MT76_FIXES=0; shift ;;
     --branch) OPENWRT_BRANCH="${2:?--branch requires a value}"; shift 2 ;;
     --branch=*) OPENWRT_BRANCH="${1#*=}"; shift ;;
     --jobs) JOBS="${2:?--jobs requires a value}"; shift 2 ;;
@@ -91,6 +94,7 @@ docker run --rm \
   -e "OPENWRT_BRANCH=${OPENWRT_BRANCH}" \
   -e "FIRSTBOOT_WIFI=${FIRSTBOOT_WIFI}" \
   -e "VANTAGE=${VANTAGE}" \
+  -e "MT76_FIXES=${MT76_FIXES}" \
   -e "VANTAGE_REPO=${VANTAGE_REPO}" \
   -e "VANTAGE_COMMIT=${VANTAGE_COMMIT}" \
   -e "JOBS=${JOBS}" \
@@ -123,6 +127,16 @@ mkdir -p tools/firmware-utils/patches
 cp /src/patches/firmware-utils/0001-tplink-safeloader-add-TP-Link-RE300-v1.patch \
    tools/firmware-utils/patches/
 rm -rf build_dir/host/firmware-utils*
+
+# Backport upstream mt7603 / mt76x02 fixes that openwrt-25.12 does not carry.
+# They sit on one mt76 revision, so stop if the branch has moved to another.
+if [ "$MT76_FIXES" = "1" ]; then
+  if ! grep -qx "PKG_SOURCE_VERSION:=39c960c3ada558b4c2e7915772483d3731573d09" package/kernel/mt76/Makefile; then
+    echo "ERROR: mt76 revision changed; refresh patches/mt76 or use --no-mt76-fixes" >&2
+    exit 1
+  fi
+  cp /src/patches/mt76/*.patch package/kernel/mt76/patches/
+fi
 
 # Optional first-boot setup AP overlay for Ethernet-less bringup
 rm -rf files
