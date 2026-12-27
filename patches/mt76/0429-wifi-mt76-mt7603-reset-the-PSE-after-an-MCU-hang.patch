@@ -1,0 +1,27 @@
+From: firstnameinitial <firstnameinitial@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 23:00:00 +0100
+Subject: [PATCH] wifi: mt76: mt7603: reset the PSE after an MCU hang
+
+When the MCU stops answering, the watchdog reset restarts the DMA but
+leaves the PSE alone. On a TP-Link RE300 v1 (MT7628AN, AP and station
+interface on one radio) channel switch commands then kept timing out for
+minutes. The radio came back after the first reset with cause
+RX_PSE_BUSY, which does include a PSE reset.
+
+Reset the PSE for the MCU hang cause too. With this change, all later
+stalls recorded overnight recovered after a single timeout.
+---
+Local patch, not submitted upstream.
+
+--- a/mt7603/mac.c
++++ b/mt7603/mac.c
+@@ -1486,7 +1486,8 @@ static void mt7603_mac_watchdog_reset(struct mt7603_dev *dev)
+ 
+ 	if (dev->failed_pse_reset_attempts ||
+ 	    dev->cur_reset_cause == RESET_CAUSE_BCAST_TXS_TIMEOUT ||
+-	    dev->cur_reset_cause == RESET_CAUSE_RX_PSE_BUSY)
++	    dev->cur_reset_cause == RESET_CAUSE_RX_PSE_BUSY ||
++	    dev->cur_reset_cause == RESET_CAUSE_MCU_HANG)
+ 		mt7603_pse_reset(dev);
+ 
+ 	if (!dev->failed_pse_reset_attempts) {

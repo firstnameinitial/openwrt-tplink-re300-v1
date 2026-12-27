@@ -1,0 +1,66 @@
+From: firstnameinitial <firstnameinitial@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 08:33:10 +0100
+Subject: [PATCH] wifi: mt76: mt7603: use the smallest WPDMA burst size on MT7628
+
+On MT7628 the PSE can stop delivering frames to the host under sustained
+A-MPDU TX load: free pages (PSE 0x13c) stop recovering, RX ring 0 goes
+idle with no interrupt pending, the uplink is lost and the next MCU
+command times out. WPDMA reports idle, and a WPDMA side reset was not
+enough to recover the radio.
+
+The stall rate depends strongly on the WPDMA burst size. Measured on one
+TP-Link RE300 v1 (WDS station and AP, HT20) with about 60 Mbit/s of UDP
+sent over the station link, burst size changed at runtime via debugfs:
+
+  burst size 3 (current): roughly one stall per 50-100 MB
+  burst size 0:           no stall in 1531 MB
+
+With the TXS aggregation count set to 0, which makes stalls far more
+frequent: size 3, 12 stalls in 165 MB; size 2, 3 in 57 MB; size 1, none
+in 342 MB; size 0, none in 772 MB.
+
+Stalls come in clusters and the rate varies a lot. In a later test with
+this patch built in and size 3 forced again in every other run, size 3 gave
+2 stalls in 2.8 GB and size 0 none in 2.9 GB.
+In a further test with frequent TX status reports (MT_DMA_TCFR1 set to
+0x0001007f), size 3 gave 37 stalls in 162 MB and, right after it, size 0 gave
+none in 269 MB.
+
+Changing the size does not clear a stall that has already started.
+
+The mechanism is not understood, so this may only make the stall rare. A few
+stalls right after a reset may have happened with size 0.
+
+Use burst size 0 on MT7628. Clear the field first, since
+mt7603_init_hardware() writes 1 to it. MT7603 keeps size 3.
+---
+Local patch, not submitted upstream.
+
+diff --git a/mt7603/mac.c b/mt7603/mac.c
+index 8f4aa63..d8bfb38 100644
+--- a/mt7603/mac.c
++++ b/mt7603/mac.c
+@@ -1378,15 +1378,21 @@ static void mt7603_pse_reset(struct mt7603_dev *dev)
+ 
+ void mt7603_mac_dma_start(struct mt7603_dev *dev)
+ {
++	u32 burst = 3;
++
+ 	mt7603_mac_start(dev);
+ 
+ 	wait_for_wpdma(dev);
+ 	usleep_range(50, 100);
+ 
+-	mt76_set(dev, MT_WPDMA_GLO_CFG,
++	/* MT7628 PSE to host transfers can stall with larger bursts */
++	if (is_mt7628(dev))
++		burst = 0;
++
++	mt76_rmw(dev, MT_WPDMA_GLO_CFG, MT_WPDMA_GLO_CFG_DMA_BURST_SIZE,
+ 		 (MT_WPDMA_GLO_CFG_TX_DMA_EN |
+ 		  MT_WPDMA_GLO_CFG_RX_DMA_EN |
+-		  FIELD_PREP(MT_WPDMA_GLO_CFG_DMA_BURST_SIZE, 3) |
++		  FIELD_PREP(MT_WPDMA_GLO_CFG_DMA_BURST_SIZE, burst) |
+ 		  MT_WPDMA_GLO_CFG_TX_WRITEBACK_DONE));
+ 
+ 	mt7603_irq_enable(dev, MT_INT_RX_DONE_ALL | MT_INT_TX_DONE_ALL);

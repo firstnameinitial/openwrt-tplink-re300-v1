@@ -1,0 +1,27 @@
+From: firstnameinitial <firstnameinitial@users.noreply.github.com>
+Date: Sun, 27 Dec 2026 08:33:10 +0100
+Subject: [PATCH] wifi: mt76: mt7603: apply the minimum A-MPDU density
+
+mt7603_wtbl_update_cap() raises the A-MPDU density to at least 4 us, but
+then writes the unmodified value from the station's HT capabilities.
+Write the adjusted value, as mt76x02 does. Peers that advertise less than
+4 us now get 4 us.
+
+Found by code review. This does not fix the MT7628 PSE stall.
+---
+Local patch, not submitted upstream.
+
+diff --git a/mt7603/mac.c b/mt7603/mac.c
+index d8bfb38..d38ed15 100644
+--- a/mt7603/mac.c
++++ b/mt7603/mac.c
+@@ -372,8 +372,7 @@ void mt7603_wtbl_update_cap(struct mt7603_dev *dev, struct ieee80211_sta *sta)
+ 	val &= MT_WTBL1_W2_KEY_TYPE | MT_WTBL1_W2_ADMISSION_CONTROL;
+ 	val |= FIELD_PREP(MT_WTBL1_W2_AMPDU_FACTOR,
+ 			  sta->deflink.ht_cap.ampdu_factor) |
+-	       FIELD_PREP(MT_WTBL1_W2_MPDU_DENSITY,
+-			  sta->deflink.ht_cap.ampdu_density) |
++	       FIELD_PREP(MT_WTBL1_W2_MPDU_DENSITY, ampdu_density) |
+ 	       MT_WTBL1_W2_TXS_BAF_REPORT;
+ 
+ 	if (sta->deflink.ht_cap.cap)
