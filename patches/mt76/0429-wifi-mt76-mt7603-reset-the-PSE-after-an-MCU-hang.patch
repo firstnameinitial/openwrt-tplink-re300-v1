@@ -11,7 +11,7 @@ RX_PSE_BUSY, which does include a PSE reset.
 Reset the PSE for the MCU hang cause too. With this change, all later
 stalls recorded overnight recovered after a single timeout.
 ---
-Local patch, not submitted upstream.
+Submitted upstream: https://github.com/openwrt/mt76/pull/1231
 
 --- a/mt7603/mac.c
 +++ b/mt7603/mac.c

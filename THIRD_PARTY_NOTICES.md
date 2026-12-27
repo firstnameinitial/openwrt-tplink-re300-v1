@@ -21,7 +21,7 @@ Upstream patches follow the licence of their target trees:
   and sign-offs, under the licence stated in each source file they change
   (mostly `BSD-3-Clause-Clear`).
 - `patches/mt76/0429` to `0432` are this project's own changes to `mt76`, not
-  upstream, under the licence of the file they change (`BSD-3-Clause-Clear`).
+  merged upstream yet, under the licence of the file they change (`BSD-3-Clause-Clear`).
 
 OpenWrt, Linux 6.12 LTS, `firmware-utils`, `mt76` wireless firmware and
 userland packages are fetched from upstream during the image build and retain

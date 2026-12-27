@@ -9,7 +9,7 @@ Write the adjusted value, as mt76x02 does. Peers that advertise less than
 
 Found by code review. This does not fix the MT7628 PSE stall.
 ---
-Local patch, not submitted upstream.
+Submitted upstream: https://github.com/openwrt/mt76/pull/1231
 
 diff --git a/mt7603/mac.c b/mt7603/mac.c
 index d8bfb38..d38ed15 100644

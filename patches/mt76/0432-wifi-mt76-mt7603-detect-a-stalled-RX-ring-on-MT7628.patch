@@ -17,7 +17,7 @@ to persist for 5 checks (500 ms).
 The page threshold is empirical: 64 to 88 pages were held in the stalls
 recorded on a TP-Link RE300 v1.
 ---
-Local patch, not submitted upstream.
+Submitted upstream: https://github.com/openwrt/mt76/pull/1231
 
  mt7603/core.c    |  3 +++
  mt7603/debugfs.c |  1 +

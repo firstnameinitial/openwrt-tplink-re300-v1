@@ -139,14 +139,15 @@ rebased. The ones most relevant to a repeater:
 - `mt76x02: restart mac_work after a channel change`: keeps the 5 GHz
   housekeeping running.
 
-Four more patches are our own and are **not upstream**:
+Four more patches are our own. They are submitted upstream as
+[openwrt/mt76#1231](https://github.com/openwrt/mt76/pull/1231) but **not merged yet**:
 
 - `0430`: uses the smallest DMA burst size on MT7628. With the driver's
   setting, sustained sending on 2.4 GHz can jam the chip until it is reset
   (last kernel message: `MCU message 08 ... timed out`). The jams come in
   clusters, from dozens in 160 MB to none in gigabytes. With this setting we
-  have seen almost none, but the underlying cause is not known and all tests
-  were on one RE300.
+  have seen almost none on two RE300 units, but the underlying cause is not
+  known.
 - `0432`: recognises this jam in about half a second. The driver's own check
   misses it on MT7628. In 10 provoked jams the link was back in about a second
   8 times and in about 5 seconds twice.

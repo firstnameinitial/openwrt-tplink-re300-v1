@@ -34,7 +34,7 @@ stalls right after a reset may have happened with size 0.
 Use burst size 0 on MT7628. Clear the field first, since
 mt7603_init_hardware() writes 1 to it. MT7603 keeps size 3.
 ---
-Local patch, not submitted upstream.
+Submitted upstream: https://github.com/openwrt/mt76/pull/1231
 
 diff --git a/mt7603/mac.c b/mt7603/mac.c
 index 8f4aa63..d8bfb38 100644
