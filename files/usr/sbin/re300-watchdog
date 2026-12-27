@@ -1,0 +1,80 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Recover a RE300 used as a wireless repeater when its Wi-Fi stops working.
+#
+# Pings the IPv4 default gateway about every 8 seconds. After 6 failed checks
+# it saves diagnostics and restarts Wi-Fi; after 24 it saves them again and
+# reboots. It does nothing until the gateway has answered once since boot, so
+# an unconfigured unit, a gateway that ignores ping or a main router that stays
+# off cannot cause a reboot loop.
+
+LOGDIR="${LOGDIR:-/root/re300-watchdog}"
+UPTIME="${UPTIME:-/proc/uptime}"
+MAX_REPORTS=5
+RESTART_AFTER=6
+REBOOT_AFTER=24
+MIN_UPTIME=900
+
+gateway() {
+	ip -4 route show default 2>/dev/null |
+		awk '{ for (i = 1; i < NF; i++) if ($i == "via") { print $(i + 1); exit } }'
+}
+
+report() {
+	mkdir -p "$LOGDIR"
+	n=$(ls "$LOGDIR" | wc -l)
+	[ "$n" -lt "$MAX_REPORTS" ] || return 0
+	{
+		date
+		cat /proc/uptime /proc/loadavg
+		free
+		for i in $(ls /sys/class/net | grep '^phy'); do
+			echo "## $i"
+			iw dev "$i" info
+			iw dev "$i" link
+			iw dev "$i" station dump
+		done
+		for f in /sys/kernel/debug/ieee80211/phy*/mt76/reset \
+			/sys/kernel/debug/ieee80211/phy*/mt76/xmit-queues; do
+			[ -r "$f" ] && echo "## $f" && cat "$f"
+		done
+		echo "## processes"; ps w
+		echo "## interrupts"; cat /proc/interrupts
+		echo "## dmesg"; dmesg | tail -n 120
+		echo "## log"; logread | tail -n 200
+	} > "$LOGDIR/$n-$1.txt" 2>&1
+	sync
+}
+
+gw=
+armed=0
+fails=0
+while :; do
+	new=$(gateway)
+	# Keep the last known gateway: the route can vanish with the link
+	[ -n "$new" ] && gw=$new
+
+	if [ -n "$gw" ] && ping -c 1 -W 3 "$gw" >/dev/null 2>&1; then
+		[ "$fails" -ge "$RESTART_AFTER" ] &&
+			logger -t re300-watchdog "gateway back after $fails failed checks"
+		armed=1
+		fails=0
+	elif [ "$armed" = 1 ]; then
+		fails=$((fails + 1))
+		if [ "$fails" -eq "$RESTART_AFTER" ]; then
+			logger -t re300-watchdog "gateway $gw lost, restarting Wi-Fi"
+			report lost
+			wifi down
+			sleep 2
+			wifi up
+		elif [ "$fails" -ge "$REBOOT_AFTER" ] &&
+			[ "$(cut -d. -f1 "$UPTIME")" -gt "$MIN_UPTIME" ]; then
+			logger -t re300-watchdog "gateway $gw still lost, rebooting"
+			report reboot
+			reboot
+			sleep 60
+			reboot -f
+		fi
+	fi
+	sleep 8
+done

@@ -97,7 +97,7 @@ def check_tplink_v1_kernel(label: str, blob: bytes) -> tuple[int, int]:
     return klen_be, rofs_be
 
 
-def check_factory(factory_path: str, check_firstboot_wifi: bool, check_vantage: bool = True) -> None:
+def check_factory(factory_path: str, check_firstboot_wifi: bool, check_vantage: bool = True, check_watchdog: bool = True) -> None:
     require(shutil.which("unsquashfs") is not None, "unsquashfs not found in PATH (install squashfs-tools)")
 
     with open(factory_path, "rb") as f:
@@ -259,6 +259,14 @@ def check_factory(factory_path: str, check_firstboot_wifi: bool, check_vantage: 
         # dropbear must be built with Ed25519 (small_flash targets drop it by default)
         with open(os.path.join(root, "usr/sbin/dropbear"), "rb") as f:
             require(b"ssh-ed25519" in f.read(), "dropbear built without Ed25519 (CONFIG_DROPBEAR_ED25519)")
+        if check_watchdog:
+            for rel in ("usr/sbin/re300-watchdog", "etc/init.d/re300-watchdog"):
+                fp = os.path.join(root, rel)
+                require(os.path.exists(fp) and os.access(fp, os.X_OK), f"/{rel} missing or not executable")
+            require(
+                os.path.lexists(os.path.join(root, "etc/rc.d/S99re300-watchdog")),
+                "re300-watchdog is not enabled at boot",
+            )
         if check_vantage:
             for rel in (
                 "usr/share/rpcd/ucode/luci.vantage-pair",
@@ -288,6 +296,11 @@ def main() -> None:
         help="Skip checks for the Vantage LuCI theme, dashboard and access-point add-on",
     )
     parser.add_argument(
+        "--no-watchdog",
+        action="store_true",
+        help="Skip checks for the repeater Wi-Fi watchdog",
+    )
+    parser.add_argument(
         "bindir",
         nargs="?",
         default=default_bin,
@@ -299,7 +312,12 @@ def main() -> None:
     sysup = os.path.join(args.bindir, "openwrt-ramips-mt76x8-tplink_re300-v1-squashfs-sysupgrade.bin")
     initrd = os.path.join(args.bindir, "openwrt-ramips-mt76x8-tplink_re300-v1-initramfs-kernel.bin")
 
-    check_factory(factory, check_firstboot_wifi=not args.no_firstboot_wifi, check_vantage=not args.no_vantage)
+    check_factory(
+        factory,
+        check_firstboot_wifi=not args.no_firstboot_wifi,
+        check_vantage=not args.no_vantage,
+        check_watchdog=not args.no_watchdog,
+    )
 
     with open(sysup, "rb") as f:
         su_data = f.read()

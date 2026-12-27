@@ -12,9 +12,10 @@ JOBS="${JOBS:-}"
 FIRSTBOOT_WIFI=1
 VANTAGE=1
 VANTAGE_REPO="${VANTAGE_REPO:-https://github.com/anothaDev/luci-theme-vantage.git}"
-# luci-theme-vantage v1.3.4
-VANTAGE_COMMIT="${VANTAGE_COMMIT:-b0f14f6703bf27a628d6a3f0dca8dffd6a9abab6}"
+# luci-theme-vantage v1.4.1
+VANTAGE_COMMIT="${VANTAGE_COMMIT:-94995f023d6551c921c34f977f588779fd4d7dde}"
 MT76_FIXES=1
+WATCHDOG=1
 REBUILD_IMAGE=0
 
 usage() {
@@ -28,6 +29,7 @@ Options:
   --no-firstboot-wifi   Omit the files/ RE300-Setup first-boot AP overlay
   --no-vantage          Omit the Vantage LuCI theme, dashboard and access-point add-on
   --no-mt76-fixes       Omit the backported mt7603/mt76x02 Wi-Fi driver fixes
+  --no-watchdog         Omit the repeater Wi-Fi watchdog (re300-watchdog)
   --branch <branch>     OpenWrt git branch (default: openwrt-25.12)
   --jobs <n>            Parallel make jobs inside container (default: nproc)
   --out-dir <dir>       Host directory for output images (default: ./bin)
@@ -43,6 +45,7 @@ while [[ $# -gt 0 ]]; do
     --no-firstboot-wifi) FIRSTBOOT_WIFI=0; shift ;;
     --no-vantage) VANTAGE=0; shift ;;
     --no-mt76-fixes) MT76_FIXES=0; shift ;;
+    --no-watchdog) WATCHDOG=0; shift ;;
     --branch) OPENWRT_BRANCH="${2:?--branch requires a value}"; shift 2 ;;
     --branch=*) OPENWRT_BRANCH="${1#*=}"; shift ;;
     --jobs) JOBS="${2:?--jobs requires a value}"; shift 2 ;;
@@ -95,6 +98,7 @@ docker run --rm \
   -e "FIRSTBOOT_WIFI=${FIRSTBOOT_WIFI}" \
   -e "VANTAGE=${VANTAGE}" \
   -e "MT76_FIXES=${MT76_FIXES}" \
+  -e "WATCHDOG=${WATCHDOG}" \
   -e "VANTAGE_REPO=${VANTAGE_REPO}" \
   -e "VANTAGE_COMMIT=${VANTAGE_COMMIT}" \
   -e "JOBS=${JOBS}" \
@@ -148,6 +152,14 @@ if [ "$FIRSTBOOT_WIFI" = "1" ]; then
             files/etc/hotplug.d/ieee80211/99-re300-firstboot-wifi \
             files/etc/rc.local
   chmod 644 files/lib/upgrade/keep.d/re300-firstboot
+  rm -f files/etc/init.d/re300-watchdog files/usr/sbin/re300-watchdog files/lib/upgrade/keep.d/re300-watchdog
+fi
+
+# Optional watchdog that recovers a repeater whose Wi-Fi has stopped
+if [ "$WATCHDOG" = "1" ]; then
+  install -D -m 755 /src/files/usr/sbin/re300-watchdog files/usr/sbin/re300-watchdog
+  install -D -m 755 /src/files/etc/init.d/re300-watchdog files/etc/init.d/re300-watchdog
+  install -D -m 644 /src/files/lib/upgrade/keep.d/re300-watchdog files/lib/upgrade/keep.d/re300-watchdog
 fi
 
 # Feeds: OpenWrt defaults, plus the Vantage LuCI feed pinned to a commit
@@ -208,8 +220,8 @@ sha256sum /out/*re300*.bin
 
 echo ""
 echo "Build complete. Verify images before flashing:"
-if [[ "$FIRSTBOOT_WIFI" -eq 1 ]]; then
-  echo "  ./scripts/re300-verify-image.py \"$OUT_DIR\""
-else
-  echo "  ./scripts/re300-verify-image.py --no-firstboot-wifi \"$OUT_DIR\""
-fi
+VERIFY_ARGS=""
+[[ "$FIRSTBOOT_WIFI" -eq 1 ]] || VERIFY_ARGS+=" --no-firstboot-wifi"
+[[ "$VANTAGE" -eq 1 ]] || VERIFY_ARGS+=" --no-vantage"
+[[ "$WATCHDOG" -eq 1 ]] || VERIFY_ARGS+=" --no-watchdog"
+echo "  ./scripts/re300-verify-image.py$VERIFY_ARGS \"$OUT_DIR\""

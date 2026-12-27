@@ -113,7 +113,7 @@ Ed25519 client keys and host keys work.
 `./build.sh` also bundles the [Vantage](https://github.com/anothaDev/luci-theme-vantage)
 LuCI theme, dashboard and access-point add-on (`luci-theme-vantage`,
 `luci-app-vantage`, `luci-app-vantage-aps`) from the Vantage feed, pinned to
-v1.3.4 (`b0f14f6`; override with `VANTAGE_COMMIT`). With the add-on also on
+v1.4.1 (`94995f0`; override with `VANTAGE_COMMIT`). With the add-on also on
 the main router, an RE300 used as an access point can be paired under
 **Network -> Access points** so the router dashboard lists it and its
 clients. Pairing uses Ed25519 on both sides, which is why the `dropbear`
@@ -139,8 +139,39 @@ rebased. The ones most relevant to a repeater:
 - `mt76x02: restart mac_work after a channel change`: keeps the 5 GHz
   housekeeping running.
 
+Four more patches are our own and are **not upstream**:
+
+- `0430`: uses the smallest DMA burst size on MT7628. With the driver's
+  setting, sustained sending on 2.4 GHz can jam the chip until it is reset
+  (last kernel message: `MCU message 08 ... timed out`). The jams come in
+  clusters, from dozens in 160 MB to none in gigabytes. With this setting we
+  have seen almost none, but the underlying cause is not known and all tests
+  were on one RE300.
+- `0432`: recognises this jam in about half a second. The driver's own check
+  misses it on MT7628. In 10 provoked jams the link was back in about a second
+  8 times and in about 5 seconds twice.
+- `0429`: resets the chip's packet buffer as well when it stops answering
+  commands. In our tests the radio then recovered in seconds, not minutes.
+- `0431`: applies the minimum A-MPDU spacing the driver already calculates but
+  does not use. It does not affect the jam.
+
 The build stops if the branch moves to another `mt76` revision. Pass
 `--no-mt76-fixes` to build with the stock driver.
+
+### Repeater watchdog (`re300-watchdog`)
+
+A repeater without an Ethernet port cannot be reached once its Wi-Fi stops, so
+the image includes a small watchdog. It pings the IPv4 default gateway about
+every 8 seconds. After 6 failed checks it saves diagnostics and restarts Wi-Fi;
+after 24 it saves them again and reboots. It stays idle until the gateway has
+answered once since boot, so an unconfigured unit or a main router that is
+switched off does not cause a reboot loop.
+
+Up to five reports are kept in `/root/re300-watchdog/`, also across
+`sysupgrade`. They contain system logs and the MAC addresses of connected
+devices, so check them before sharing. Turn it off with
+`/etc/init.d/re300-watchdog disable`, or build with `--no-watchdog` (and pass
+the same option to `re300-verify-image.py`).
 
 ## Backup stock flash and install
 
