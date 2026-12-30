@@ -1,0 +1,65 @@
+From: firstnameinitial <firstnameinitial@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 20:30:00 +0100
+Subject: [PATCH] wifi: mt76: mt76x2e: limit TX A-MSDUs to 3 kB
+
+On a TP-Link RE300 v1 (MT7612E behind an MT7628 PCIe host) the MT7612E stops
+both its TX and RX DMA under simultaneous TX and RX load. WPDMA_GLO_CFG
+reports both engines busy, the TX ring index stops in or right after an
+A-MSDU of more than 3 kB, RX frames pile up in the chip, and the PCIe link is
+idle without errors. The watchdog then has to restart the chip, sometimes
+twice.
+
+The trigger is the length of the TX frame (TXWI and 802.11 frame). Frames of
+about 3328 bytes ran without a stall, frames of about 3418 bytes and more
+stalled within seconds to a minute. The number of DMA segments does not
+matter: short A-MSDUs of three subframes work and long ones still stall after
+they were linearized.
+
+Cap the A-MSDU length for all TIDs, as mt76x2u does at SuperSpeed. A-MSDUs of
+two full-size subframes still fit.
+---
+Not submitted upstream yet.
+
+ mt76x2/pci.c | 23 ++++++++++++++++++++++++-
+ 1 file changed, 22 insertions(+), 1 deletion(-)
+
+diff --git a/mt76x2/pci.c b/mt76x2/pci.c
+--- a/mt76x2/pci.c
++++ b/mt76x2/pci.c
+@@ -15,6 +15,27 @@
+ 	{ PCI_DEVICE(PCI_VENDOR_ID_MEDIATEK, 0x7602) },
+ 	{ },
+ };
++
++/* Behind an MT7628 PCIe host the MT7612E stops both its TX and RX DMA after
++ * it was sent TX frames of about 3400 bytes, which only A-MSDUs reach. Frames
++ * of 3328 bytes (TXWI and 802.11 frame) work. The value leaves room for an
++ * A-MSDU of two full-size subframes and for the bytes that mac80211 and mt76
++ * add after the length check.
++ */
++#define MT76X2E_MAX_AMSDU_LEN	3072
++
++static int
++mt76x2e_sta_add(struct mt76_dev *mdev, struct ieee80211_vif *vif,
++		struct ieee80211_sta *sta)
++{
++	int i;
++
++	for (i = 0; i < ARRAY_SIZE(sta->deflink.agg.max_tid_amsdu_len); i++)
++		sta->deflink.agg.max_tid_amsdu_len[i] = MT76X2E_MAX_AMSDU_LEN;
++	ieee80211_sta_recalc_aggregates(sta);
++
++	return mt76x02_sta_add(mdev, vif, sta);
++}
+ 
+ static int
+ mt76x2e_probe(struct pci_dev *pdev, const struct pci_device_id *id)
+@@ -32,7 +53,7 @@
+ 		.rx_skb = mt76x02_queue_rx_skb,
+ 		.rx_poll_complete = mt76x02_rx_poll_complete,
+ 		.sta_ps = mt76x02_sta_ps,
+-		.sta_add = mt76x02_sta_add,
++		.sta_add = mt76x2e_sta_add,
+ 		.sta_remove = mt76x02_sta_remove,
+ 	};
+ 	struct mt76x02_dev *dev;
