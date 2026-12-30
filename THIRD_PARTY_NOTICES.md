@@ -20,7 +20,7 @@ Upstream patches follow the licence of their target trees:
   [openwrt/mt76](https://github.com/openwrt/mt76), with their original authors
   and sign-offs, under the licence stated in each source file they change
   (mostly `BSD-3-Clause-Clear`).
-- `patches/mt76/0429` to `0432` are this project's own changes to `mt76`, not
+- `patches/mt76/0429` to `0433` are this project's own changes to `mt76`, not
   merged upstream yet, under the licence of the file they change (`BSD-3-Clause-Clear`).
 
 OpenWrt, Linux 6.12 LTS, `firmware-utils`, `mt76` wireless firmware and

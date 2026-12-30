@@ -156,6 +156,14 @@ Four more patches are our own. They are submitted upstream as
 - `0431`: applies the minimum A-MPDU spacing the driver already calculates but
   does not use. It does not affect the jam.
 
+One more patch of our own is not submitted upstream yet:
+
+- `0433`: keeps combined frames (A-MSDUs) on 5 GHz at about 3 kB. With the
+  driver's default, frames of about 3.4 kB and more jammed the 5 GHz chip under
+  heavy two-way traffic, in the worst case every few seconds. With the limit we
+  saw no jam in 10 minutes and 1.8 million combined frames of the same load, at
+  the same speed.
+
 The build stops if the branch moves to another `mt76` revision. Pass
 `--no-mt76-fixes` to build with the stock driver.
 
@@ -167,6 +175,10 @@ every 8 seconds. After 6 failed checks it saves diagnostics and restarts Wi-Fi;
 after 24 it saves them again and reboots. It stays idle until the gateway has
 answered once since boot, so an unconfigured unit or a main router that is
 switched off does not cause a reboot loop.
+
+It also reboots the unit when the 5 GHz driver has to restart its chip in eight
+checks in a row (about a minute), because a jam that survives chip restarts
+needs a reboot.
 
 Up to five reports are kept in `/root/re300-watchdog/`, also across
 `sysupgrade`. They contain system logs and the MAC addresses of connected
