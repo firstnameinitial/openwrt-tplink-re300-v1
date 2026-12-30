@@ -18,7 +18,7 @@ they were linearized.
 Cap the A-MSDU length for all TIDs, as mt76x2u does at SuperSpeed. A-MSDUs of
 two full-size subframes still fit.
 ---
-Not submitted upstream yet.
+Submitted upstream: https://github.com/openwrt/mt76/pull/1236
 
  mt76x2/pci.c | 23 ++++++++++++++++++++++++-
  1 file changed, 22 insertions(+), 1 deletion(-)

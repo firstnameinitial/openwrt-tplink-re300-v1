@@ -156,7 +156,8 @@ Four more patches are our own. They are submitted upstream as
 - `0431`: applies the minimum A-MPDU spacing the driver already calculates but
   does not use. It does not affect the jam.
 
-One more patch of our own is not submitted upstream yet:
+One more patch of our own is submitted upstream as
+[openwrt/mt76#1236](https://github.com/openwrt/mt76/pull/1236) but **not merged yet**:
 
 - `0433`: keeps combined frames (A-MSDUs) on 5 GHz at about 3 kB. With the
   driver's default, frames of about 3.4 kB and more jammed the 5 GHz chip under
